@@ -1,0 +1,1415 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Lilia 3D</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+      background: #000000;
+      color: #f3f4f6;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    #glCanvas {
+      display: block;
+      width: 100vw;
+      height: 100dvh;
+      background: #000000;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    #glCanvas:active {
+      cursor: grabbing;
+    }
+
+    /* Ultra-dyskretne przyciski-duchy w prawym górnym rogu */
+    .ghost-controls {
+      position: fixed;
+      top: max(14px, env(safe-area-inset-top));
+      right: max(14px, env(safe-area-inset-right));
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .ghost-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 9999px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(10, 10, 14, 0.35);
+      color: #ffffff;
+      font-size: 16px;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      opacity: 0.22;
+      transition: opacity 0.25s ease, transform 0.2s ease, background 0.25s ease, border-color 0.25s ease;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      padding: 0;
+    }
+
+    .ghost-btn:hover,
+    .ghost-btn:focus-visible,
+    .ghost-btn:active {
+      opacity: 0.92;
+      background: rgba(24, 24, 32, 0.72);
+      border-color: rgba(255, 255, 255, 0.32);
+      outline: none;
+    }
+
+    .ghost-btn:active {
+      transform: scale(0.92);
+    }
+
+    /* Delikatna dedykacja widoczna TYLKO gdy podano ?msg= w URL */
+    #dedicationCaption {
+      position: fixed;
+      bottom: max(26px, env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 15;
+      pointer-events: none;
+      font-size: 13px;
+      font-weight: 300;
+      letter-spacing: 0.24em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.72);
+      text-shadow: 0 0 18px rgba(255, 115, 180, 0.45);
+      opacity: 0;
+      transition: opacity 1.8s ease;
+      white-space: nowrap;
+      max-width: 88vw;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-align: center;
+    }
+
+    #dedicationCaption.visible {
+      opacity: 1;
+    }
+
+    /* Dyskretny komunikat toast */
+    #toast {
+      position: fixed;
+      top: max(60px, calc(env(safe-area-inset-top) + 46px));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 40;
+      padding: 8px 16px;
+      border-radius: 9999px;
+      background: rgba(18, 18, 24, 0.86);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: rgba(255, 255, 255, 0.92);
+      font-size: 12px;
+      letter-spacing: 0.03em;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.28s ease;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+
+    #toast.show {
+      opacity: 1;
+    }
+
+    /* Modal udostępniania i dedykacji */
+    #shareModal {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(0, 0, 0, 0.72);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease;
+    }
+
+    #shareModal.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 340px;
+      border-radius: 20px;
+      padding: 20px;
+      background: rgba(14, 15, 20, 0.94);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+
+    .modal-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 600;
+      color: #ffffff;
+    }
+
+    .modal-close {
+      background: transparent;
+      border: none;
+      color: rgba(255, 255, 255, 0.48);
+      font-size: 22px;
+      line-height: 1;
+      cursor: pointer;
+      padding: 2px 6px;
+    }
+
+    .modal-close:hover {
+      color: #ffffff;
+    }
+
+    .modal-desc {
+      margin: 0 0 14px 0;
+      font-size: 12px;
+      line-height: 1.5;
+      color: rgba(255, 255, 255, 0.56);
+    }
+
+    .modal-label {
+      display: block;
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.65);
+      margin-bottom: 6px;
+    }
+
+    .modal-input {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.05);
+      color: #ffffff;
+      font-size: 14px;
+      outline: none;
+      margin-bottom: 14px;
+    }
+
+    .modal-input:focus {
+      border-color: rgba(244, 114, 182, 0.75);
+    }
+
+    .palette-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+
+    .palette-chip {
+      flex: 1;
+      padding: 8px 6px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.04);
+      color: rgba(255, 255, 255, 0.72);
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.2s ease;
+    }
+
+    .palette-chip.active {
+      border-color: rgba(255, 255, 255, 0.65);
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+    }
+
+    .chip-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 9999px;
+      flex-shrink: 0;
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    .btn-secondary {
+      padding: 9px 14px;
+      border-radius: 12px;
+      border: none;
+      background: transparent;
+      color: rgba(255, 255, 255, 0.65);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .btn-secondary:hover {
+      color: #ffffff;
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .btn-primary {
+      padding: 9px 16px;
+      border-radius: 12px;
+      border: none;
+      background: linear-gradient(135deg, #ec4899 0%, #db2777 100%);
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 6px 18px rgba(236, 72, 153, 0.35);
+    }
+
+    .btn-primary:active {
+      transform: scale(0.96);
+    }
+  </style>
+</head>
+<body>
+  <!-- Pełnoekranowy canvas WebGL na idealnie czarnym tle -->
+  <canvas id="glCanvas" aria-label="Animowana lilia 3D w stylu ASCII"></canvas>
+
+  <!-- Delikatny podpis dedykacji (pojawia się wyłącznie przy ?msg=...) -->
+  <div id="dedicationCaption"></div>
+
+  <!-- Trzy dyskretne przyciski-duchy w prawym górnym rogu -->
+  <div class="ghost-controls">
+    <button id="replayBtn" class="ghost-btn" type="button" title="Odtwórz od nowa" aria-label="Odtwórz od nowa">↻</button>
+    <button id="paletteBtn" class="ghost-btn" type="button" title="Zmień kolor lilii" aria-label="Zmień kolor lilii">◐</button>
+    <button id="shareBtn" class="ghost-btn" type="button" title="Udostępnij z dedykacją" aria-label="Udostępnij z dedykacją">↗</button>
+  </div>
+
+  <!-- Powiadomienie -->
+  <div id="toast">Skopiowano link</div>
+
+  <!-- Modal udostępniania i dedykacji -->
+  <div id="shareModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="modalTitle" class="modal-title">Wyślij lilię</h2>
+        <button id="closeModalBtn" class="modal-close" type="button" aria-label="Zamknij">&times;</button>
+      </div>
+      <p class="modal-desc">
+        Dodaj opcjonalną dedykację — pojawi się subtelnie pod kwiatem, gdy lilia rozkwitnie.
+      </p>
+
+      <label for="dedicationInput" class="modal-label">Dedykacja (opcjonalnie)</label>
+      <input
+        id="dedicationInput"
+        class="modal-input"
+        type="text"
+        maxlength="48"
+        placeholder="np. Dla Ciebie"
+      />
+
+      <span class="modal-label">Kolor lilii</span>
+      <div class="palette-row">
+        <button type="button" class="palette-chip active" data-palette="oriental">
+          <span class="chip-dot" style="background: radial-gradient(circle at 35% 35%, #fff0f6, #f472b6 55%, #9d174d);"></span>
+          Oriental
+        </button>
+        <button type="button" class="palette-chip" data-palette="casablanca">
+          <span class="chip-dot" style="background: radial-gradient(circle at 35% 35%, #ffffff, #e2e8f0 65%, #94a3b8);"></span>
+          Biała
+        </button>
+        <button type="button" class="palette-chip" data-palette="crimson">
+          <span class="chip-dot" style="background: radial-gradient(circle at 35% 35%, #fda4af, #f43f5e 55%, #881337);"></span>
+          Karmazyn
+        </button>
+      </div>
+
+      <div class="modal-actions">
+        <button id="applyBtn" class="btn-secondary" type="button">Zastosuj</button>
+        <button id="copyLinkBtn" class="btn-primary" type="button">Kopiuj link</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      // =========================================================================
+      // 1. PALETY KOLORYSTYCZNE LILII
+      // =========================================================================
+      const PALETTE_ORDER = ["oriental", "casablanca", "crimson"];
+      const PALETTES = {
+        oriental: {
+          name: "Oriental",
+          stemDark: [0.04, 0.25, 0.13],
+          stemMid: [0.14, 0.78, 0.42],
+          leafDark: [0.05, 0.30, 0.16],
+          leafLight: [0.36, 0.95, 0.58],
+          calyx: [0.18, 0.68, 0.34],
+          throat: [0.50, 0.90, 0.40],
+          stripe: [0.90, 0.14, 0.44],
+          freckle: [0.46, 0.03, 0.16],
+          petalMid: [0.98, 0.48, 0.74],
+          petalEdge: [1.0, 0.94, 0.98],
+          filament: [0.80, 0.95, 0.64],
+          anther: [1.0, 0.66, 0.12],
+          antherTip: [1.0, 0.94, 0.46],
+          pistil: [0.48, 0.96, 0.56]
+        },
+        casablanca: {
+          name: "Biała",
+          stemDark: [0.04, 0.26, 0.14],
+          stemMid: [0.16, 0.76, 0.44],
+          leafDark: [0.05, 0.32, 0.17],
+          leafLight: [0.38, 0.92, 0.58],
+          calyx: [0.22, 0.72, 0.38],
+          throat: [0.66, 0.94, 0.56],
+          stripe: [0.90, 0.96, 0.88],
+          freckle: [0.80, 0.86, 0.78],
+          petalMid: [0.95, 0.96, 0.96],
+          petalEdge: [1.0, 1.0, 1.0],
+          filament: [0.84, 0.95, 0.72],
+          anther: [1.0, 0.62, 0.10],
+          antherTip: [1.0, 0.90, 0.40],
+          pistil: [0.56, 0.96, 0.58]
+        },
+        crimson: {
+          name: "Karmazyn",
+          stemDark: [0.03, 0.22, 0.12],
+          stemMid: [0.12, 0.72, 0.38],
+          leafDark: [0.04, 0.28, 0.15],
+          leafLight: [0.30, 0.88, 0.52],
+          calyx: [0.14, 0.58, 0.28],
+          throat: [0.48, 0.04, 0.16],
+          stripe: [0.96, 0.08, 0.32],
+          freckle: [0.34, 0.01, 0.10],
+          petalMid: [0.96, 0.18, 0.40],
+          petalEdge: [1.0, 0.58, 0.70],
+          filament: [1.0, 0.52, 0.64],
+          anther: [1.0, 0.74, 0.18],
+          antherTip: [1.0, 0.95, 0.55],
+          pistil: [0.98, 0.44, 0.58]
+        }
+      };
+
+      let currentPaletteKey = "oriental";
+      let customMessage = "";
+
+      // =========================================================================
+      // 2. POMOCNICZE FUNKCJE MATEMATYCZNE
+      // =========================================================================
+      function clamp(v, lo, hi) {
+        return v < lo ? lo : v > hi ? hi : v;
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function lerp3(c1, c2, t) {
+        return [
+          c1[0] + (c2[0] - c1[0]) * t,
+          c1[1] + (c2[1] - c1[1]) * t,
+          c1[2] + (c2[2] - c1[2]) * t
+        ];
+      }
+
+      function smoothstep(e0, e1, x) {
+        const t = clamp((x - e0) / (e1 - e0), 0, 1);
+        return t * t * (3 - 2 * t);
+      }
+
+      function normalize3(x, y, z) {
+        const l = Math.hypot(x, y, z);
+        if (l < 1e-8) return [0, 1, 0];
+        return [x / l, y / l, z / l];
+      }
+
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return function () {
+          a |= 0;
+          a = (a + 0x6d2b79f5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      // =========================================================================
+      // 3. ATLAS GLIFÓW ASCII (512x512, 8x8 = 64 BOGATE ZNAKI ASCII)
+      // =========================================================================
+      const ATLAS_CHARS = ".,:-=+*#%@/\\~^oxvwm0123456789abcdefghijklmnopqrstuvwxyz{}[]()<>|";
+
+      function createGlyphAtlasCanvas() {
+        const size = 512;
+        const cell = size / 8;
+        const c = document.createElement("canvas");
+        c.width = size;
+        c.height = size;
+        const ctx = c.getContext("2d");
+        ctx.clearRect(0, 0, size, size);
+        ctx.fillStyle = "#ffffff";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.font = '600 44px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Courier New", monospace';
+
+        for (let i = 0; i < 64; i++) {
+          const col = i % 8;
+          const row = Math.floor(i / 8);
+          const ch = ATLAS_CHARS[i % ATLAS_CHARS.length];
+          ctx.fillText(ch, col * cell + cell * 0.5, row * cell + cell * 0.52);
+        }
+        return c;
+      }
+
+      // =========================================================================
+      // 4. PARAMETRYCZNA GEOMETRIA 3D LILII (~46,000 GLIFÓW)
+      // =========================================================================
+      const HEAD_TILT = 0.34;
+      const HEAD_Y = 0.24;
+      const HEAD_X = 0.04;
+
+      function applyHeadTransform(x, y, z) {
+        const ct = Math.cos(HEAD_TILT);
+        const st = Math.sin(HEAD_TILT);
+        return [x + HEAD_X, y * ct - z * st + HEAD_Y, y * st + z * ct];
+      }
+
+      function applyHeadNormal(nx, ny, nz) {
+        const ct = Math.cos(HEAD_TILT);
+        const st = Math.sin(HEAD_TILT);
+        return [nx, ny * ct - nz * st, ny * st + nz * ct];
+      }
+
+      function evalLilyPetal(u, v, phi, isOuter, bloom) {
+        const baseY = isOuter ? 0.0 : 0.05;
+        const maxWidth = isOuter ? 0.38 : 0.46;
+
+        // Zamknięty, smukły pąk lilii
+        const rBud = 0.065 + 0.24 * Math.sin(Math.PI * Math.pow(u, 0.85)) * (isOuter ? 1.06 : 0.95);
+        const yBud = baseY + 1.40 * u;
+
+        // Otwarta trąbka lilii z wywiniętymi końcówkami płatków
+        const flare = isOuter ? 1.58 : 1.38;
+        const recurve = isOuter ? 0.94 : 0.74;
+        const rOpen = 0.065 + flare * Math.sin(u * 1.48) + 0.23 * Math.pow(u, 2.2);
+        const yOpen = baseY + (isOuter ? 1.20 : 1.32) * u - recurve * Math.pow(u, 2.9);
+
+        const r = lerp(rBud, rOpen, bloom);
+        const y = lerp(yBud, yOpen, bloom);
+
+        // Profil szerokości płatka
+        const widthProfile = Math.sin(Math.PI * Math.pow(u, 0.76)) * (1.0 - 0.14 * u);
+        const width = maxWidth * widthProfile * lerp(0.35, 1.0, bloom);
+        const t = v * width;
+
+        // Centralny nerw (midrib), wklęsłość oraz delikatne falowanie krawędzi
+        const midrib = 0.068 * Math.exp(-v * v * 14.0) * Math.sin(Math.PI * u) * lerp(0.3, 1.0, bloom);
+        const cup = 0.11 * (1.0 - v * v) * Math.sin(Math.PI * u) * lerp(0.4, 1.0, bloom);
+        const ruffle = 0.034 * Math.sin(u * 16.5 + (isOuter ? 0.9 : 0.0)) * (v * v) * Math.sin(Math.PI * u) * bloom;
+
+        const rFinal = r + cup * 0.35 - midrib * 0.45;
+        const yFinal = y - cup * 0.55 + midrib * 0.65 + ruffle;
+
+        const cp = Math.cos(phi);
+        const sp = Math.sin(phi);
+        const lx = rFinal * cp - t * sp;
+        const lz = rFinal * sp + t * cp;
+
+        return applyHeadTransform(lx, yFinal, lz);
+      }
+
+      function generateLilyPointCloud() {
+        const rand = mulberry32(20261226);
+        const budPos = [];
+        const bloomPos = [];
+        const normals = [];
+        const glyphIdx = [];
+        const reveal = [];
+        const partId = [];
+        const seeds = [];
+        const colorMeta = [];
+
+        function pushPoint(bx, by, bz, ox, oy, oz, nx, ny, nz, rev, pid, u, v, freckle) {
+          budPos.push(bx, by, bz);
+          bloomPos.push(ox, oy, oz);
+          normals.push(nx, ny, nz);
+          glyphIdx.push(Math.floor(rand() * 64));
+          reveal.push(rev);
+          partId.push(pid);
+          seeds.push(rand() * 2 - 1, rand() * 2 - 1, rand() * 2 - 1);
+          colorMeta.push(u, v, freckle, pid);
+        }
+
+        // 1. Łodyga (~4,000 glifów) — pojawia się 0.0s .. 1.9s
+        const stemRings = 200;
+        const stemSegs = 20;
+        for (let i = 0; i < stemRings; i++) {
+          const s = i / (stemRings - 1);
+          const y = -1.72 + s * (HEAD_Y + 1.74);
+          const cx = 0.08 * Math.sin(s * Math.PI * 1.15) - 0.02 * s;
+          const cz = 0.04 * Math.sin(s * Math.PI * 0.85);
+          const rad = lerp(0.068, 0.046, s);
+          const rev = s * 1.85; // czas pojawienia w sekundach
+
+          for (let j = 0; j < stemSegs; j++) {
+            const ang = ((j + (i % 2) * 0.5) / stemSegs) * Math.PI * 2;
+            const nx = Math.cos(ang);
+            const nz = Math.sin(ang);
+            const x = cx + rad * nx;
+            const z = cz + rad * nz;
+            pushPoint(x, y, z, x, y, z, nx, 0.05, nz, rev, 0, s, 0, 0);
+          }
+        }
+
+        // 2. Liście: 8 smukłych liści wzdłuż łodygi (~7,800 glifów) — 0.4s .. 2.5s
+        const leafCount = 8;
+        const leafU = 54;
+        const leafV = 18;
+        for (let l = 0; l < leafCount; l++) {
+          const frac = l / (leafCount - 1);
+          const sAttach = 0.16 + frac * 0.64;
+          const phi = l * 2.39996 + 0.45;
+          const yAtt = -1.72 + sAttach * (HEAD_Y + 1.74);
+          const cxAtt = 0.08 * Math.sin(sAttach * Math.PI * 1.15) - 0.02 * sAttach;
+          const czAtt = 0.04 * Math.sin(sAttach * Math.PI * 0.85);
+
+          const len = lerp(1.08, 0.68, frac);
+          const maxW = lerp(0.145, 0.105, frac);
+          const cp = Math.cos(phi);
+          const sp = Math.sin(phi);
+
+          for (let iu = 0; iu < leafU; iu++) {
+            const u = iu / (leafU - 1);
+            const rL = 0.055 + len * u;
+            const archY = yAtt + 0.42 * len * u - 0.58 * len * u * u;
+            const wL = maxW * Math.sin(Math.PI * Math.pow(u, 0.72));
+            const rev = sAttach * 1.65 + u * 0.85;
+
+            for (let iv = 0; iv < leafV; iv++) {
+              const v = -1 + (2 * iv) / (leafV - 1);
+              const t = v * wL;
+              const vFold = Math.abs(v) * 0.032 * Math.sin(Math.PI * u);
+              const x = cxAtt + rL * cp - t * sp;
+              const z = czAtt + rL * sp + t * cp;
+              const y = archY + vFold;
+
+              const [nx, ny, nz] = normalize3(0.32 * cp, 0.92, 0.32 * sp);
+              pushPoint(x, y, z, x, y, z, nx, ny, nz, rev, 1, u, v, 0);
+            }
+          }
+        }
+
+        // 3. Kielich / nasada pąka (~720 glifów) — 1.7s .. 2.1s
+        for (let iu = 0; iu < 24; iu++) {
+          const u = iu / 23;
+          const rad = lerp(0.052, 0.105, u);
+          const ly = -0.10 + u * 0.18;
+          for (let j = 0; j < 30; j++) {
+            const ang = (j / 30) * Math.PI * 2;
+            const lx = rad * Math.cos(ang);
+            const lz = rad * Math.sin(ang);
+            const [bx, by, bz] = applyHeadTransform(lx, ly, lz);
+            const [nx, ny, nz] = applyHeadNormal(Math.cos(ang), -0.3, Math.sin(ang));
+            pushPoint(bx, by, bz, bx, by, bz, nx, ny, nz, 1.7 + u * 0.35, 7, u, 0, 0);
+          }
+        }
+
+        // 4. Sześć płatków lilii (3 zewnętrzne + 3 wewnętrzne) (~29,700 glifów) — 1.8s .. 3.4s
+        const uSteps = 98;
+        const vSteps = 51;
+        const eps = 0.012;
+
+        for (let p = 0; p < 6; p++) {
+          const isOuter = p % 2 === 0;
+          const phi = p * (Math.PI / 3) + 0.26;
+          const pid = isOuter ? 2 : 3;
+
+          for (let iu = 1; iu < uSteps; iu++) {
+            const u = iu / (uSteps - 1);
+            for (let iv = 0; iv < vSteps; iv++) {
+              const v = -1 + (2 * iv) / (vSteps - 1);
+
+              const [bx, by, bz] = evalLilyPetal(u, v, phi, isOuter, 0.0);
+              const [ox, oy, oz] = evalLilyPetal(u, v, phi, isOuter, 1.0);
+
+              const [xu, yu, zu] = evalLilyPetal(Math.min(1, u + eps), v, phi, isOuter, 1.0);
+              const [xv, yv, zv] = evalLilyPetal(u, Math.min(1, v + eps), phi, isOuter, 1.0);
+              const dux = xu - ox, duy = yu - oy, duz = zu - oz;
+              const dvx = xv - ox, dvy = yv - oy, dvz = zv - oz;
+              const [nx, ny, nz] = normalize3(
+                duy * dvz - duz * dvy,
+                duz * dvx - dux * dvz,
+                dux * dvy - duy * dvx
+              );
+
+              const freckleZone = u > 0.14 && u < 0.58 && Math.abs(v) < 0.56;
+              const freckle = freckleZone && rand() < 0.078 ? 1.0 : 0.0;
+
+              const rev = 1.85 + u * 1.35 + (isOuter ? 0.0 : 0.18);
+              pushPoint(bx, by, bz, ox, oy, oz, nx, ny, nz, rev, pid, u, v, freckle);
+            }
+          }
+        }
+
+        // 5. Sześć pręcików ze złotymi pylnikami (~3,500 glifów) — 2.2s .. 3.5s
+        for (let sIdx = 0; sIdx < 6; sIdx++) {
+          const phi = sIdx * (Math.PI / 3) + Math.PI / 6 + 0.26;
+          const cp = Math.cos(phi);
+          const sp = Math.sin(phi);
+
+          const filSteps = 58;
+          for (let k = 0; k < filSteps; k++) {
+            const u = k / (filSteps - 1);
+            const rBud = 0.03 + 0.07 * u;
+            const yBud = 0.14 + 0.96 * u;
+
+            const rOpen = 0.04 + 0.54 * Math.pow(u, 0.85) + 0.06 * Math.sin(u * Math.PI);
+            const yOpen = 0.14 + 0.98 * u - 0.16 * u * u;
+
+            for (let ring = 0; ring < 5; ring++) {
+              const a = (ring / 5) * Math.PI * 2;
+              const rr = 0.012;
+              const dx = rr * Math.cos(a);
+              const dz = rr * Math.sin(a);
+
+              const [bx, by, bz] = applyHeadTransform(rBud * cp + dx, yBud, rBud * sp + dz);
+              const [ox, oy, oz] = applyHeadTransform(rOpen * cp + dx, yOpen, rOpen * sp + dz);
+              const [nx, ny, nz] = applyHeadNormal(cp, 0.65, sp);
+              pushPoint(bx, by, bz, ox, oy, oz, nx, ny, nz, 2.25 + u * 0.95, 4, u, 0, 0);
+            }
+          }
+
+          // Wydłużony, świecący pylnik
+          const antherPts = 290;
+          for (let a = 0; a < antherPts; a++) {
+            const t = (rand() - 0.5) * 2.0;
+            const ang = rand() * Math.PI * 2;
+            const rad = 0.040 * Math.sqrt(Math.max(0.05, 1.0 - t * t));
+
+            const tx = -sp * t * 0.115 + Math.cos(ang) * rad;
+            const ty = t * 0.03 + Math.sin(ang) * rad;
+            const tz = cp * t * 0.115 + Math.sin(ang) * rad * 0.6;
+
+            const [bx, by, bz] = applyHeadTransform(0.10 * cp + tx * 0.45, 1.10 + ty * 0.45, 0.10 * sp + tz * 0.45);
+            const [ox, oy, oz] = applyHeadTransform(0.58 * cp + tx, 0.96 + ty, 0.58 * sp + tz);
+            const [nx, ny, nz] = applyHeadNormal(Math.cos(ang), 0.7, Math.sin(ang));
+            pushPoint(bx, by, bz, ox, oy, oz, nx, ny, nz, 3.1 + rand() * 0.25, 5, Math.abs(t), 0, 0);
+          }
+        }
+
+        // 6. Centralny słupek (~620 glifów)
+        for (let k = 0; k < 72; k++) {
+          const u = k / 71;
+          const y = 0.12 + 1.08 * u;
+          const rad = u > 0.88 ? 0.038 * (1 + (u - 0.88) * 4) : 0.018;
+          const segs = u > 0.88 ? 14 : 6;
+          for (let j = 0; j < segs; j++) {
+            const ang = (j / segs) * Math.PI * 2;
+            const lx = rad * Math.cos(ang);
+            const lz = rad * Math.sin(ang);
+            const [bx, by, bz] = applyHeadTransform(lx, y, lz);
+            const [nx, ny, nz] = applyHeadNormal(Math.cos(ang), 0.4, Math.sin(ang));
+            pushPoint(bx, by, bz, bx, by, bz, nx, ny, nz, 2.15 + u * 0.95, 6, u, 0, 0);
+          }
+        }
+
+        const count = glyphIdx.length;
+        return {
+          count,
+          budPos: new Float32Array(budPos),
+          bloomPos: new Float32Array(bloomPos),
+          normals: new Float32Array(normals),
+          glyphIdx: new Float32Array(glyphIdx),
+          reveal: new Float32Array(reveal),
+          partId: new Float32Array(partId),
+          seeds: new Float32Array(seeds),
+          colorMeta: new Float32Array(colorMeta),
+          colors: new Float32Array(count * 3)
+        };
+      }
+
+      function computePaletteColors(cloud, paletteKey) {
+        const pal = PALETTES[paletteKey];
+        const meta = cloud.colorMeta;
+        const out = cloud.colors;
+        const count = cloud.count;
+
+        for (let i = 0; i < count; i++) {
+          const u = meta[i * 4];
+          const v = meta[i * 4 + 1];
+          const freckle = meta[i * 4 + 2];
+          const pid = meta[i * 4 + 3];
+
+          let c;
+          if (pid === 0) {
+            c = lerp3(pal.stemDark, pal.stemMid, 0.35 + 0.65 * u);
+          } else if (pid === 1) {
+            // Jaśniejszy nerw główny liścia (v bliskie 0) + końcówka
+            const midribGlow = Math.exp(-v * v * 12.0) * 0.35;
+            c = lerp3(pal.leafDark, pal.leafLight, clamp(0.28 + 0.52 * u + midribGlow, 0, 1));
+          } else if (pid === 7) {
+            c = lerp3(pal.stemDark, pal.calyx, 0.4 + 0.6 * u);
+          } else if (pid === 2 || pid === 3) {
+            const absV = Math.abs(v);
+            const edgeFactor = smoothstep(0.54, 0.96, absV) + smoothstep(0.76, 1.0, u) * 0.65;
+            const stripeFactor = Math.exp(-v * v * 9.5) * smoothstep(0.08, 0.24, u) * (1.0 - smoothstep(0.68, 0.92, u));
+            const throatFactor = 1.0 - smoothstep(0.0, 0.22, u);
+
+            c = lerp3(pal.petalMid, pal.petalEdge, clamp(edgeFactor, 0, 1));
+            c = lerp3(c, pal.stripe, clamp(stripeFactor * 0.88, 0, 1));
+            c = lerp3(c, pal.throat, clamp(throatFactor, 0, 1));
+
+            if (freckle > 0.5) {
+              c = pal.freckle;
+            }
+          } else if (pid === 4) {
+            c = lerp3(pal.throat, pal.filament, u);
+          } else if (pid === 5) {
+            c = lerp3(pal.anther, pal.antherTip, 0.35 + 0.65 * (1.0 - u));
+          } else {
+            c = lerp3(pal.stemMid, pal.pistil, u);
+          }
+
+          out[i * 3] = c[0];
+          out[i * 3 + 1] = c[1];
+          out[i * 3 + 2] = c[2];
+        }
+      }
+
+      // =========================================================================
+      // 5. SHADERY WEBGL
+      // =========================================================================
+      const VERT_SRC = `
+        precision highp float;
+
+        attribute vec3 aBudPos;
+        attribute vec3 aBloomPos;
+        attribute vec3 aNormal;
+        attribute vec3 aColor;
+        attribute float aGlyphIdx;
+        attribute float aReveal;
+        attribute float aPartId;
+        attribute vec3 aSeed;
+
+        uniform mat4 uProj;
+        uniform float uRotY;
+        uniform float uRotX;
+        uniform float uZoom;
+        uniform float uTime;
+        uniform float uBloomOuter;
+        uniform float uBloomInner;
+        uniform float uDriftTime;
+        uniform float uPointBase;
+
+        varying vec3 vColor;
+        varying float vGlyphIdx;
+        varying float vAlpha;
+        varying float vGlow;
+
+        float smooth01(float e0, float e1, float x) {
+          float t = clamp((x - e0) / (e1 - e0), 0.0, 1.0);
+          return t * t * (3.0 - 2.0 * t);
+        }
+
+        void main() {
+          // 1. Płynna materializacja w czasie (w sekundach)
+          float appear = smooth01(aReveal - 0.32, aReveal + 0.36, uTime);
+          if (appear <= 0.001) {
+            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+            gl_PointSize = 0.0;
+            vAlpha = 0.0;
+            return;
+          }
+
+          // 2. Rozkwitanie z pąka do pełnej lilii
+          float b = (aPartId == 2.0) ? uBloomOuter : ((aPartId >= 3.0 && aPartId <= 6.0) ? uBloomInner : uBloomOuter);
+          vec3 pos = mix(aBudPos, aBloomPos, b);
+
+          // 3. Organiczny oddech i kołysanie na wietrze
+          float heightFactor = clamp((pos.y + 1.65) / 2.8, 0.0, 1.0);
+          float sway = 0.042 * sin(uTime * 1.1) * heightFactor * heightFactor;
+          float breath = 1.0 + 0.015 * sin(uTime * 1.75) * b;
+          if (aPartId >= 2.0 && aPartId <= 6.0) {
+            pos.xz *= breath;
+          }
+          pos.x += sway;
+
+          // 4. Delikatne wirowanie glifów przy pojawianiu się
+          float scatter = (1.0 - appear);
+          float swirlAng = scatter * 2.2 + aSeed.x * 1.1;
+          float cs = cos(swirlAng);
+          float sn = sin(swirlAng);
+          vec3 offset = vec3(
+            (aSeed.x * cs - aSeed.z * sn) * 0.38,
+            aSeed.y * 0.22 - 0.16,
+            (aSeed.x * sn + aSeed.z * cs) * 0.38
+          ) * scatter;
+          pos += offset;
+
+          // 5. Atmosferyczny dryf glifów po rozkwitnięciu (płynna pętla bez pustoszenia kwiatu)
+          float driftAlpha = 1.0;
+          float driftGlow = 0.0;
+          if (uDriftTime > 0.0 && (aPartId == 1.0 || (aPartId >= 2.0 && aPartId <= 5.0))) {
+            float selector = fract(aSeed.x * 13.71 + aSeed.y * 7.33);
+            if (selector < 0.095) {
+              float cycle = fract(uDriftTime * 0.13 + selector * 10.5 + aSeed.z * 0.5);
+              float active = smooth01(0.18, 0.28, cycle);
+              float age = max(0.0, (cycle - 0.18) / 0.82);
+              if (age > 0.0) {
+                vec3 wind = vec3(
+                  sin(uTime * 0.85 + aSeed.y * 6.0) * 0.34 + aSeed.x * 0.20,
+                  age * 1.42,
+                  cos(uTime * 0.78 + aSeed.x * 6.0) * 0.34 + aSeed.z * 0.20
+                );
+                pos += (aNormal * 0.16 + wind) * age * active;
+                driftAlpha = 1.0 - smooth01(0.42, 0.98, age);
+                driftGlow = smooth01(0.0, 0.22, age) * driftAlpha;
+              }
+            }
+          }
+
+          // 6. Obrót 3D
+          float cy = cos(uRotY);
+          float sy = sin(uRotY);
+          vec3 p1 = vec3(pos.x * cy + pos.z * sy, pos.y, -pos.x * sy + pos.z * cy);
+
+          float cx = cos(uRotX);
+          float sx = sin(uRotX);
+          vec3 p2 = vec3(p1.x, p1.y * cx - p1.z * sx, p1.y * sx + p1.z * cx);
+
+          vec3 n1 = vec3(aNormal.x * cy + aNormal.z * sy, aNormal.y, -aNormal.x * sy + aNormal.z * cy);
+          vec3 n2 = vec3(n1.x, n1.y * cx - n1.z * sx, n1.y * sx + n1.z * cx);
+          vec3 N = normalize(n2);
+
+          // 7. Oświetlenie rzeźbiarskie + podświetlenie krawędzi (rim light)
+          vec3 L1 = normalize(vec3(0.45, 0.72, 0.75));
+          vec3 L2 = normalize(vec3(-0.6, -0.2, 0.5));
+          float diff1 = abs(dot(N, L1));
+          float diff2 = max(0.0, dot(N, L2)) * 0.35;
+          float rim = pow(1.0 - abs(N.z), 2.1) * 0.58;
+
+          float shade = 0.26 + 0.74 * diff1 + diff2 + rim;
+          if (aPartId == 5.0) {
+            shade = 1.28;
+          }
+
+          vec3 litColor = aColor * shade + vec3(0.22, 0.16, 0.20) * rim * ((aPartId >= 2.0 && aPartId <= 6.0) ? 1.0 : 0.2);
+          litColor += vec3(0.46, 0.38, 0.44) * driftGlow;
+
+          // 8. Projekcja perspektywiczna
+          vec3 viewPos = vec3(p2.x, p2.y + 0.10, p2.z - uZoom);
+          gl_Position = uProj * vec4(viewPos, 1.0);
+
+          float dist = max(1.2, -viewPos.z);
+          float ptSize = (uPointBase / dist) * (aPartId == 5.0 ? 1.18 : 1.0) * (1.0 + driftGlow * 0.35);
+          gl_PointSize = clamp(ptSize, 2.2, 18.0);
+
+          vColor = litColor;
+          vGlyphIdx = aGlyphIdx;
+          vAlpha = appear * driftAlpha;
+          vGlow = (aPartId == 5.0 ? 0.60 : 0.0) + driftGlow * 0.70;
+        }
+      `;
+
+      const FRAG_SRC = `
+        precision highp float;
+
+        uniform sampler2D uAtlas;
+
+        varying vec3 vColor;
+        varying float vGlyphIdx;
+        varying float vAlpha;
+        varying float vGlow;
+
+        void main() {
+          if (vAlpha <= 0.02) discard;
+
+          float col = mod(vGlyphIdx, 8.0);
+          float row = floor(vGlyphIdx / 8.0);
+          vec2 uv = (vec2(col, row) + gl_PointCoord) / 8.0;
+
+          float glyphA = texture2D(uAtlas, uv).a;
+
+          float distC = length(gl_PointCoord - vec2(0.5));
+          float halo = exp(-distC * distC * 9.0) * vGlow * 0.48;
+
+          float finalA = max(glyphA, halo) * vAlpha;
+          if (finalA < 0.14) discard;
+
+          vec3 colOut = vColor * (1.0 + halo * 0.75);
+          gl_FragColor = vec4(colOut, finalA);
+        }
+      `;
+
+      function createPerspectiveMatrix(fovRad, aspect, near, far) {
+        const f = 1.0 / Math.tan(fovRad * 0.5);
+        const nf = 1.0 / (near - far);
+        return new Float32Array([
+          f / aspect, 0, 0, 0,
+          0, f, 0, 0,
+          0, 0, (far + near) * nf, -1,
+          0, 0, (2 * far * near) * nf, 0
+        ]);
+      }
+
+      // =========================================================================
+      // 6. INICJALIZACJA WEBGL + FALLBACK 2D
+      // =========================================================================
+      const canvas = document.getElementById("glCanvas");
+      const dedicationCaption = document.getElementById("dedicationCaption");
+
+      const cloud = generateLilyPointCloud();
+      computePaletteColors(cloud, currentPaletteKey);
+
+      const gl = canvas.getContext("webgl", {
+        antialias: true,
+        alpha: false,
+        powerPreference: "high-performance"
+      });
+
+      let webglReady = false;
+      let program = null;
+      let colorBuffer = null;
+      let locs = {};
+
+      if (gl) {
+        try {
+          const vs = gl.createShader(gl.VERTEX_SHADER);
+          gl.shaderSource(vs, VERT_SRC);
+          gl.compileShader(vs);
+          if (!gl.getShaderParameter(vs, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(vs));
+
+          const fs = gl.createShader(gl.FRAGMENT_SHADER);
+          gl.shaderSource(fs, FRAG_SRC);
+          gl.compileShader(fs);
+          if (!gl.getShaderParameter(fs, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(fs));
+
+          program = gl.createProgram();
+          gl.attachShader(program, vs);
+          gl.attachShader(program, fs);
+          gl.linkProgram(program);
+          if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+
+          gl.useProgram(program);
+
+          function bindAttr(name, data, size, usage = gl.STATIC_DRAW) {
+            const buf = gl.createBuffer();
+            gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+            gl.bufferData(gl.ARRAY_BUFFER, data, usage);
+            const loc = gl.getAttribLocation(program, name);
+            gl.enableVertexAttribArray(loc);
+            gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
+            return buf;
+          }
+
+          bindAttr("aBudPos", cloud.budPos, 3);
+          bindAttr("aBloomPos", cloud.bloomPos, 3);
+          bindAttr("aNormal", cloud.normals, 3);
+          colorBuffer = bindAttr("aColor", cloud.colors, 3, gl.DYNAMIC_DRAW);
+          bindAttr("aGlyphIdx", cloud.glyphIdx, 1);
+          bindAttr("aReveal", cloud.reveal, 1);
+          bindAttr("aPartId", cloud.partId, 1);
+          bindAttr("aSeed", cloud.seeds, 3);
+
+          const atlasCanvas = createGlyphAtlasCanvas();
+          const tex = gl.createTexture();
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, tex);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlasCanvas);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+          locs = {
+            uProj: gl.getUniformLocation(program, "uProj"),
+            uRotY: gl.getUniformLocation(program, "uRotY"),
+            uRotX: gl.getUniformLocation(program, "uRotX"),
+            uZoom: gl.getUniformLocation(program, "uZoom"),
+            uTime: gl.getUniformLocation(program, "uTime"),
+            uBloomOuter: gl.getUniformLocation(program, "uBloomOuter"),
+            uBloomInner: gl.getUniformLocation(program, "uBloomInner"),
+            uDriftTime: gl.getUniformLocation(program, "uDriftTime"),
+            uPointBase: gl.getUniformLocation(program, "uPointBase"),
+            uAtlas: gl.getUniformLocation(program, "uAtlas")
+          };
+
+          gl.uniform1i(locs.uAtlas, 0);
+          gl.enable(gl.DEPTH_TEST);
+          gl.depthFunc(gl.LEQUAL);
+          gl.enable(gl.BLEND);
+          gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+          gl.clearColor(0.0, 0.0, 0.0, 1.0);
+
+          webglReady = true;
+        } catch (err) {
+          console.warn("WebGL fallback:", err);
+          webglReady = false;
+        }
+      }
+
+      const ctx2d = !webglReady ? canvas.getContext("2d") : null;
+
+      // =========================================================================
+      // 7. KAMERA, INTERAKCJA DOTYKIEM / MYSZĄ I RESIZE
+      // =========================================================================
+      let viewW = window.innerWidth;
+      let viewH = window.innerHeight;
+      let dpr = 1;
+      let projMatrix = createPerspectiveMatrix(0.74, 1, 0.1, 30);
+
+      let rotY = 0.25;
+      let rotX = 0.16;
+      let velY = 0.0;
+      let velX = 0.0;
+      let zoom = 4.45;
+      let isDragging = false;
+      let lastX = 0;
+      let lastY = 0;
+      let pinchDist = 0;
+      let pinchZoom = 4.45;
+
+      function resize() {
+        viewW = window.innerWidth;
+        viewH = window.innerHeight;
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        canvas.width = Math.floor(viewW * dpr);
+        canvas.height = Math.floor(viewH * dpr);
+
+        const aspect = viewW / Math.max(1, viewH);
+        const fov = aspect < 0.8 ? 0.84 : 0.72;
+        projMatrix = createPerspectiveMatrix(fov, aspect, 0.1, 30.0);
+
+        if (webglReady) {
+          gl.viewport(0, 0, canvas.width, canvas.height);
+        }
+      }
+
+      window.addEventListener("resize", resize);
+
+      canvas.addEventListener("mousedown", (e) => {
+        isDragging = true;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        velY = 0;
+        velX = 0;
+      });
+
+      window.addEventListener("mousemove", (e) => {
+        if (!isDragging) return;
+        const dx = e.clientX - lastX;
+        const dy = e.clientY - lastY;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        rotY += dx * 0.009;
+        rotX = clamp(rotX + dy * 0.007, -0.85, 0.95);
+        velY = dx * 0.005;
+        velX = dy * 0.004;
+      });
+
+      window.addEventListener("mouseup", () => {
+        isDragging = false;
+      });
+
+      canvas.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        zoom = clamp(zoom + e.deltaY * 0.0025, 2.5, 7.2);
+      }, { passive: false });
+
+      canvas.addEventListener("touchstart", (e) => {
+        if (e.touches.length === 1) {
+          isDragging = true;
+          lastX = e.touches[0].clientX;
+          lastY = e.touches[0].clientY;
+          velY = 0;
+          velX = 0;
+        } else if (e.touches.length === 2) {
+          isDragging = false;
+          pinchDist = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+          pinchZoom = zoom;
+        }
+      }, { passive: true });
+
+      canvas.addEventListener("touchmove", (e) => {
+        if (e.touches.length === 1 && isDragging) {
+          const dx = e.touches[0].clientX - lastX;
+          const dy = e.touches[0].clientY - lastY;
+          lastX = e.touches[0].clientX;
+          lastY = e.touches[0].clientY;
+          rotY += dx * 0.01;
+          rotX = clamp(rotX + dy * 0.008, -0.85, 0.95);
+          velY = dx * 0.006;
+          velX = dy * 0.004;
+        } else if (e.touches.length === 2 && pinchDist > 0) {
+          const dist = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+          zoom = clamp(pinchZoom * (pinchDist / dist), 2.5, 7.2);
+        }
+      }, { passive: true });
+
+      canvas.addEventListener("touchend", () => {
+        isDragging = false;
+        pinchDist = 0;
+      });
+
+      // =========================================================================
+      // 8. PĘTLA ANIMACJI (60 FPS)
+      // =========================================================================
+      let elapsedSec = 0;
+      let lastTs = performance.now();
+
+      function drawFallback2D(t, bloomOuter) {
+        if (!ctx2d) return;
+        ctx2d.fillStyle = "#000000";
+        ctx2d.fillRect(0, 0, canvas.width, canvas.height);
+        ctx2d.font = `${Math.round(10 * dpr)}px monospace`;
+
+        const cy = Math.cos(rotY);
+        const sy = Math.sin(rotY);
+        const cx = Math.cos(rotX);
+        const sx = Math.sin(rotX);
+        const scale = Math.min(canvas.width, canvas.height) * 0.42;
+        const halfW = canvas.width * 0.5;
+        const halfH = canvas.height * 0.52;
+
+        for (let i = 0; i < cloud.count; i += 6) {
+          if (t < cloud.reveal[i]) continue;
+          const x = lerp(cloud.budPos[i * 3], cloud.bloomPos[i * 3], bloomOuter);
+          const y = lerp(cloud.budPos[i * 3 + 1], cloud.bloomPos[i * 3 + 1], bloomOuter);
+          const z = lerp(cloud.budPos[i * 3 + 2], cloud.bloomPos[i * 3 + 2], bloomOuter);
+
+          const x1 = x * cy + z * sy;
+          const z1 = -x * sy + z * cy;
+          const y2 = y * cx - z1 * sx;
+          const z2 = y * sx + z1 * cx;
+
+          const invZ = 1.0 / (zoom - z2);
+          const px = halfW + x1 * scale * invZ * 2.4;
+          const py = halfH - (y2 + 0.1) * scale * invZ * 2.4;
+
+          const r = Math.floor(cloud.colors[i * 3] * 255);
+          const g = Math.floor(cloud.colors[i * 3 + 1] * 255);
+          const b = Math.floor(cloud.colors[i * 3 + 2] * 255);
+          ctx2d.fillStyle = `rgb(${r},${g},${b})`;
+          ctx2d.fillText(ATLAS_CHARS[cloud.glyphIdx[i] % 64], px, py);
+        }
+      }
+
+      function animate(now) {
+        const dt = Math.min(0.05, (now - lastTs) / 1000);
+        lastTs = now;
+        elapsedSec += dt;
+
+        if (!isDragging) {
+          rotY += (0.26 + velY * 8.0) * dt;
+          rotX = clamp(rotX + velX * 6.0 * dt, -0.85, 0.95);
+          velY *= 0.93;
+          velX *= 0.90;
+        }
+
+        // Faza 1: 0s-2.5s łodyga i liście, Faza 2: 2.3s-6.0s rozkwitanie pąka, Faza 3: od 5.0s dryf glifów
+        const bloomOuter = smoothstep(2.3, 5.5, elapsedSec);
+        const bloomInner = smoothstep(2.7, 6.0, elapsedSec);
+        const driftTime = Math.max(0.0, elapsedSec - 4.8);
+
+        if (webglReady) {
+          gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+          gl.useProgram(program);
+
+          const basePointSize = Math.min(viewW, viewH) * dpr * 0.052;
+
+          gl.uniformMatrix4fv(locs.uProj, false, projMatrix);
+          gl.uniform1f(locs.uRotY, rotY);
+          gl.uniform1f(locs.uRotX, rotX);
+          gl.uniform1f(locs.uZoom, zoom);
+          gl.uniform1f(locs.uTime, elapsedSec);
+          gl.uniform1f(locs.uBloomOuter, bloomOuter);
+          gl.uniform1f(locs.uBloomInner, bloomInner);
+          gl.uniform1f(locs.uDriftTime, driftTime);
+          gl.uniform1f(locs.uPointBase, basePointSize);
+
+          gl.drawArrays(gl.POINTS, 0, cloud.count);
+        } else {
+          drawFallback2D(elapsedSec, bloomOuter);
+        }
+
+        // Pokaż dedykację dopiero po rozkwitnięciu (tylko jeśli podano ?msg=...)
+        if (customMessage && elapsedSec > 4.6) {
+          dedicationCaption.classList.add("visible");
+        } else {
+          dedicationCaption.classList.remove("visible");
+        }
+
+        requestAnimationFrame(animate);
+      }
+
+      // =========================================================================
+      // 9. KONTROLKI-DUCHY I MODAL UDOSTĘPNIANIA
+      // =========================================================================
+      const replayBtn = document.getElementById("replayBtn");
+      const paletteBtn = document.getElementById("paletteBtn");
+      const shareBtn = document.getElementById("shareBtn");
+      const shareModal = document.getElementById("shareModal");
+      const closeModalBtn = document.getElementById("closeModalBtn");
+      const dedicationInput = document.getElementById("dedicationInput");
+      const paletteChips = document.querySelectorAll(".palette-chip");
+      const applyBtn = document.getElementById("applyBtn");
+      const copyLinkBtn = document.getElementById("copyLinkBtn");
+      const toast = document.getElementById("toast");
+
+      let toastTimer = null;
+      function showToast(text) {
+        toast.textContent = text;
+        toast.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toast.classList.remove("show"), 2000);
+      }
+
+      function applyPalette(key) {
+        if (!PALETTES[key]) return;
+        currentPaletteKey = key;
+        computePaletteColors(cloud, key);
+
+        if (webglReady && colorBuffer) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, colorBuffer);
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, cloud.colors);
+        }
+
+        paletteChips.forEach((chip) => {
+          chip.classList.toggle("active", chip.dataset.palette === key);
+        });
+      }
+
+      function applyDedication(msg) {
+        customMessage = (msg || "").trim().slice(0, 48);
+        dedicationCaption.textContent = customMessage;
+        document.title = customMessage ? `${customMessage} — Lilia 3D` : "Lilia 3D";
+      }
+
+      function syncUrl() {
+        try {
+          const url = new URL(window.location.href);
+          if (customMessage) url.searchParams.set("msg", customMessage);
+          else url.searchParams.delete("msg");
+
+          if (currentPaletteKey !== "oriental") url.searchParams.set("theme", currentPaletteKey);
+          else url.searchParams.delete("theme");
+
+          window.history.replaceState({}, "", url.toString());
+        } catch (_) {}
+      }
+
+      function loadFromUrl() {
+        try {
+          const params = new URLSearchParams(window.location.search);
+          const theme = params.get("theme");
+          const msg = params.get("msg");
+          if (theme && PALETTES[theme]) applyPalette(theme);
+          if (msg) applyDedication(msg);
+        } catch (_) {}
+      }
+
+      replayBtn.addEventListener("click", () => {
+        elapsedSec = 0;
+      });
+
+      paletteBtn.addEventListener("click", () => {
+        const idx = PALETTE_ORDER.indexOf(currentPaletteKey);
+        const nextKey = PALETTE_ORDER[(idx + 1) % PALETTE_ORDER.length];
+        applyPalette(nextKey);
+        syncUrl();
+      });
+
+      function openModal() {
+        dedicationInput.value = customMessage;
+        shareModal.classList.add("open");
+        setTimeout(() => dedicationInput.focus(), 50);
+      }
+
+      function closeModal() {
+        shareModal.classList.remove("open");
+      }
+
+      shareBtn.addEventListener("click", openModal);
+      closeModalBtn.addEventListener("click", closeModal);
+      shareModal.addEventListener("click", (e) => {
+        if (e.target === shareModal) closeModal();
+      });
+
+      paletteChips.forEach((chip) => {
+        chip.addEventListener("click", () => {
+          applyPalette(chip.dataset.palette);
+        });
+      });
+
+      applyBtn.addEventListener("click", () => {
+        applyDedication(dedicationInput.value);
+        syncUrl();
+        closeModal();
+      });
+
+      copyLinkBtn.addEventListener("click", () => {
+        applyDedication(dedicationInput.value);
+        syncUrl();
+
+        const temp = document.createElement("textarea");
+        temp.value = window.location.href;
+        temp.style.position = "fixed";
+        temp.style.opacity = "0";
+        document.body.appendChild(temp);
+        temp.select();
+        try {
+          document.execCommand("copy");
+          showToast("Skopiowano link");
+        } catch (_) {
+          showToast("Nie udało się skopiować");
+        }
+        document.body.removeChild(temp);
+        closeModal();
+      });
+
+      window.addEventListener("load", () => {
+        loadFromUrl();
+        resize();
+        lastTs = performance.now();
+        requestAnimationFrame(animate);
+      });
+    })();
+  </script>
+</body>
+</html>
