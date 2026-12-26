@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Lilia 3D</title>
+  <title>Dla myszki Mai</title>
   <style>
     * {
       box-sizing: border-box;
@@ -80,24 +80,26 @@
       transform: scale(0.92);
     }
 
-    /* Delikatna dedykacja widoczna TYLKO gdy podano ?msg= w URL */
+    /* Delikatna dedykacja pod kwiatem, płynnie pojawiająca się po rozkwitnięciu */
     #dedicationCaption {
+      --caption-glow: rgba(255, 115, 180, 0.55);
       position: fixed;
-      bottom: max(26px, env(safe-area-inset-bottom));
+      bottom: max(28px, calc(env(safe-area-inset-bottom) + 18px));
       left: 50%;
       transform: translateX(-50%);
       z-index: 15;
       pointer-events: none;
-      font-size: 13px;
+      font-size: clamp(13px, 3.6vw, 16px);
       font-weight: 300;
       letter-spacing: 0.24em;
       text-transform: uppercase;
-      color: rgba(255, 255, 255, 0.72);
-      text-shadow: 0 0 18px rgba(255, 115, 180, 0.45);
+      color: rgba(255, 255, 255, 0.88);
+      text-shadow: 0 0 14px var(--caption-glow), 0 0 28px var(--caption-glow);
       opacity: 0;
-      transition: opacity 1.8s ease;
+      transition: opacity 1.8s ease, text-shadow 0.6s ease;
       white-space: nowrap;
-      max-width: 88vw;
+      max-width: 90vw;
+      padding: 0 12px;
       overflow: hidden;
       text-overflow: ellipsis;
       text-align: center;
@@ -301,8 +303,8 @@
   <!-- Pełnoekranowy canvas WebGL na idealnie czarnym tle -->
   <canvas id="glCanvas" aria-label="Animowana lilia 3D w stylu ASCII"></canvas>
 
-  <!-- Delikatny podpis dedykacji (pojawia się wyłącznie przy ?msg=...) -->
-  <div id="dedicationCaption"></div>
+  <!-- Delikatny podpis dedykacji (domyślnie "Dla myszki Mai") -->
+  <div id="dedicationCaption">Dla myszki Mai</div>
 
   <!-- Trzy dyskretne przyciski-duchy w prawym górnym rogu -->
   <div class="ghost-controls">
@@ -364,10 +366,12 @@
       // =========================================================================
       // 1. PALETY KOLORYSTYCZNE LILII
       // =========================================================================
+      const DEFAULT_MESSAGE = "Dla myszki Mai";
       const PALETTE_ORDER = ["oriental", "casablanca", "crimson"];
       const PALETTES = {
         oriental: {
           name: "Oriental",
+          captionGlow: "rgba(255, 115, 180, 0.55)",
           stemDark: [0.04, 0.25, 0.13],
           stemMid: [0.14, 0.78, 0.42],
           leafDark: [0.05, 0.30, 0.16],
@@ -385,6 +389,7 @@
         },
         casablanca: {
           name: "Biała",
+          captionGlow: "rgba(255, 232, 168, 0.50)",
           stemDark: [0.04, 0.26, 0.14],
           stemMid: [0.16, 0.76, 0.44],
           leafDark: [0.05, 0.32, 0.17],
@@ -402,6 +407,7 @@
         },
         crimson: {
           name: "Karmazyn",
+          captionGlow: "rgba(251, 113, 133, 0.58)",
           stemDark: [0.03, 0.22, 0.12],
           stemMid: [0.12, 0.72, 0.38],
           leafDark: [0.04, 0.28, 0.15],
@@ -420,11 +426,7 @@
       };
 
       let currentPaletteKey = "oriental";
-      let customMessage = "";
-
-      // =========================================================================
-      // 2. POMOCNICZE FUNKCJE MATEMATYCZNE
-      // =========================================================================
+      let customMessage = DEFAULT_MESSAGE;
       function clamp(v, lo, hi) {
         return v < lo ? lo : v > hi ? hi : v;
       }
@@ -1304,11 +1306,49 @@
         if (!PALETTES[key]) return;
         currentPaletteKey = key;
         computePaletteColors(cloud, key);
+        dedicationCaption.style.setProperty("--caption-glow", PALETTES[key].captionGlow);
 
         if (webglReady && colorBuffer) {
           gl.bindBuffer(gl.ARRAY_BUFFER, colorBuffer);
           gl.bufferSubData(gl.ARRAY_BUFFER, 0, cloud.colors);
         }
+
+        paletteChips.forEach((chip) => {
+          chip.classList.toggle("active", chip.dataset.palette === key);
+        });
+      }
+
+      function applyDedication(msg) {
+        customMessage = (msg || "").trim().slice(0, 48);
+        dedicationCaption.textContent = customMessage;
+        document.title = customMessage || DEFAULT_MESSAGE;
+      }
+
+      function syncUrl() {
+        try {
+          const url = new URL(window.location.href);
+          if (customMessage && customMessage !== DEFAULT_MESSAGE) url.searchParams.set("msg", customMessage);
+          else url.searchParams.delete("msg");
+
+          if (currentPaletteKey !== "oriental") url.searchParams.set("theme", currentPaletteKey);
+          else url.searchParams.delete("theme");
+
+          window.history.replaceState({}, "", url.toString());
+        } catch (_) {}
+      }
+
+      function loadFromUrl() {
+        try {
+          const params = new URLSearchParams(window.location.search);
+          const theme = params.get("theme");
+          const msg = params.get("msg");
+          applyPalette(theme && PALETTES[theme] ? theme : currentPaletteKey);
+          applyDedication(msg !== null ? msg : DEFAULT_MESSAGE);
+        } catch (_) {
+          applyPalette(currentPaletteKey);
+          applyDedication(DEFAULT_MESSAGE);
+        }
+      }
 
         paletteChips.forEach((chip) => {
           chip.classList.toggle("active", chip.dataset.palette === key);
